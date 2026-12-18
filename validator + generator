@@ -1,0 +1,177 @@
+import pandas as pd
+import re
+from time import sleep
+import requests
+from validate_email import validate_email
+
+
+def checker_api(email):
+    checker_api_url = 'https://api.emails-checker.net/check'
+    api_key = '0QKAIsNrwbUtXncoA0szz'
+
+    response = requests.get(checker_api_url, params={'access_key': api_key, 'email': email})
+    data = response.json()
+    return data['response']
+
+
+def check_email(email):
+    success = False
+    try:
+        valid = validate_email(email, check_mx=True, verify=True, smtp_timeout=10)
+        if valid:
+            success = True
+        elif valid is None:
+            check2 = checker_api(email)
+            if check2['result'] == 'deliverable':
+                success = True
+    except Exception as err:
+        print(f"Error validating {email}: {err}")
+        success = None
+
+    return success
+
+
+def fullName_threeMore(full_name):
+    particles_two_words = [
+        "van der", "van den", "van dem", "von der", "von den", "von dem",
+        "vom der", "vom den", "de la", "de los", "de las", "de san", 
+        "de le", "de li", "de al", "de ul", "di la", "di le", "di al",
+        "al din", "al deen", "al da", "bin al", "bin abd", "ben el",
+        "bar de", "bat al", "ap o'", "mac an", "mc an", "fitz de",
+        "ní hua", "níc ui", "ibn al", "abu al", "abu abd", "bint al",
+        "binte abu", "ash al", "ar abu", "ibni al", "ala de", "de la",
+        "de las", "Da silva"
+    ]
+
+    particles_one_word = [
+        "van", "von", "vom", "der", "den", "dem", "di", "de", "du", "da", "do",
+        "del", "dal", "dos", "des", "das", "le", "li", "la", "al", "ul", "el",
+        "san", "sen", "della", "delle", "dela", "ben", "bin", "ter", "ten",
+        "te", "ur", "zu", "zur", "im", "af", "can", "abu", "abo", "abi", "abou",
+        "abd", "mac", "mc", "fitz", "ap", "o'", "ní", "níc", "ua", "uí", "of",
+        "ibn", "bint", "bar", "bat", "ath", "binte", "ash", "ar", "ibni", "ala",
+        "mte", "van", "dit"
+    ]
+
+    # Обработка двусоставных частиц
+    pattern_two_words = r'\b(' + '|'.join(re.escape(p) for p in particles_two_words) + r')\s+(\w+)'
+    full_name = re.sub(pattern_two_words, lambda m: m.group(1).replace(' ', '').lower() + m.group(2), full_name, flags=re.IGNORECASE)
+
+    # Обработка односложных частиц
+    pattern_one_word = r'\b(' + '|'.join(re.escape(p) for p in particles_one_word) + r')\s+(\w+)'
+    full_name = re.sub(pattern_one_word, lambda m: m.group(1).lower() + m.group(2), full_name, flags=re.IGNORECASE)
+
+    # Разбиваем имя на части
+    parts = full_name.split()
+
+    # Если после склейки имя состоит из более чем двух частей, создаем два формата имейлов
+    if len(parts) > 2:
+        first = parts[0]
+        last = parts[-1]
+        second = " ".join(parts[1:-1])  # Средние слова
+
+        # Создаем два формата:
+        full_name = [
+            f"{first} {second}-{last}",  # С точкой и дефисом
+            f"{first} {second}",         # С точкой
+            f"{first} {last}",           # Просто имя и фамилия
+        ]
+    else:
+        full_name = [full_name]  # Если меньше двух слов после склейки, возвращаем одно имя
+
+    return full_name
+
+
+def generate_email(name_variant, company_by_filter, formats_df):
+    name_variants = fullName_threeMore(name_variant)  # предполагаем, что эта функция определена
+    emails = []
+    notdefinedemails = []
+
+    # Найти строку с указанной компанией
+    match = formats_df[formats_df['Company'] == company_by_filter]
+    
+    if not match.empty:
+        domain = match['Domen'].iloc[0].strip('"')
+        email_format = match['Format'].iloc[0]
+
+        for name_variant in name_variants:
+            name_parts = name_variant.split()
+            first_name = name_parts[0]
+            last_name = name_parts[1:]
+            last_name_combined = "".join(last_name)  # Собираем фамилию
+
+            # Генерация имейлов по различным форматам
+            if "Ivan.Ivanov" in email_format:  
+                email = f"{first_name}.{last_name_combined}{domain}"
+                emails.append(email)  # Добавляем в emails
+            elif "I.Ivanov" in email_format:  
+                email = f"{first_name[0]}.{last_name_combined}{domain}"
+                emails.append(email)
+            elif "Ivan.I" in email_format:  
+                email = f"{first_name}.{last_name_combined[0]}{domain}"
+                emails.append(email)
+            elif "IIvanov" in email_format:  
+                email = f"{first_name}{last_name_combined}{domain}"
+                emails.append(email)
+            elif "Ivan" in email_format:  
+                email = f"{first_name}{last_name_combined}{domain}"
+                emails.append(email)
+            elif "Ivanov" in email_format:  
+                email = f"{first_name}{last_name_combined}{domain}"
+                emails.append(email)
+            elif "Ivan_Ivanov" in email_format:  
+                email = f"{first_name}_{last_name_combined}{domain}"
+                emails.append(email)
+            else:
+                # Если не удалось сгенерировать email, добавляем в notdefinedemails
+                notdefinedemails.append(email_format)
+
+    return emails, notdefinedemails
+
+# Загрузка данных из Excel
+data_list = pd.read_excel(r"C:\Users\Administrator\Downloads\excel\btel whole (1).xlsx")
+formats_df = pd.read_excel(r"C:\Users\Administrator\Downloads\excel\email format.xlsx")
+
+# Список для хранения обновленных данных
+new_data_list = []
+
+for _, entry in data_list.iterrows():
+    company_by_filter = entry['Company by filter']
+    name_variant = entry['Name']
+
+    # Генерация всех возможных имейлов
+    emails = generate_email(name_variant, company_by_filter, formats_df)
+
+    valid_email = None
+    invalid_emails = []  # Для хранения невалидных имейлов
+
+    for email in emails:
+        # Проверка каждого имейла
+        is_valid = check_email(email)
+        
+        if is_valid:  # Если имейл прошел валидацию
+            valid_email = email
+            break
+        else:
+            invalid_emails.append(email)
+
+    # Если найден валидный имейл, сохраняем его
+    if valid_email:
+        new_entry = entry.to_dict()
+        new_entry['email'] = valid_email
+        new_data_list.append(new_entry)
+    else:
+        # Если все имейлы невалидны, добавляем комментарий о невалидности
+        #vot zdes' funcia kotoraya ese sozdaet varianti
+        new_entry = entry.to_dict()
+        new_entry['email'] = "None of the generated emails passed validation"
+        new_data_list.append(new_entry)
+
+# Конвертация обновленного списка в DataFrame
+new_data_df = pd.DataFrame(new_data_list)
+
+# Сохранение обновленного DataFrame в новый Excel файл
+output_path = r"C:\Users\Administrator\Downloads\excel\updated_btel.xlsx"
+new_data_df.to_excel(output_path, index=False)
+
+print("Updated data saved to:", output_path)
