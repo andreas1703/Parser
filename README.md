@@ -8,8 +8,7 @@ A three-script Python workflow for collecting profiles from LinkedIn Sales Navig
   - Loads company, location, and title lists from Excel (`.xlsx`/`.xls`) or text inputs.
   - Iterates over company × location combinations, clears filters, moves titles to Keywords when results are under 20, and adds seniority filters when results exceed 1,000.
   - Runs in background threads, monitors `Too Many Requests`, CAPTCHAs, and filter-thread crashes, auto-saves to Desktop (`Saved_Data_YYYYMMDD.xlsx`), and exports Excel workbooks split by name length (`Names len 2`, `Names len more 2`, `Не указано`).
-- **`generator.py` (source: `validator`)** — Email generator across all sheets of an Excel dataset and a company format workbook, using `tkinter` file dialogs[cite: 12].
-  - Normalizes multi-word and single-word surname particles (`van der`, `de la`, `von`, `bin`, `al`, etc.) and supports patterns such as `Name.Surname`, `N.Surname`, `Name.S`, `NSurname`, `Name`, `Surname`, `Name_Surname`, `NameSurname`, `N_Surname`, `N_S`, `NameS`, and `Surname_N`.
+
 - **`validator.py` (source: `validator + generator`)** — Batch email generation and verification script with hardcoded Excel paths (`btel whole (1).xlsx`, `email format.xlsx` → `updated_btel.xlsx`)[cite: 10].
   - Checks addresses via `validate_email` (MX + SMTP) and falls back to the `emails-checker.net` API when validation returns `None`.
 
